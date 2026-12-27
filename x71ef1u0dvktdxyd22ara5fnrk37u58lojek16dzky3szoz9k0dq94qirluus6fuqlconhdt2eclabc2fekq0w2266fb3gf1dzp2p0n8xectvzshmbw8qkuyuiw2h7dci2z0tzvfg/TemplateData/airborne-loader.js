@@ -8,7 +8,7 @@
   var TOP = 246 + (EM - CAP) / 2, s = ST / 2, mid = CAP * 0.47;
   var PEAKS = "40,262 175,128 243.3,195.8 380,26 520.5,200.5 590,140 730,262 724,262 590,182 520.5,223.5 380,96 243.5,219.8 175,172 46,262";
   var BARW = 330, BARH = 13, REST = 46, FOOT = TOP + CAP;
-  var IN = 0.7, BARAT = 0.45, RISE = 0.35, SETTLE = 0.75, ALL = BARAT + RISE + SETTLE;
+  var IN = 0.7, BARAT = 0.45, RISE = 0.35, SETTLE = 1.05, ALL = BARAT + RISE + SETTLE;
 
   function letters() {
     function V(x, y) { return [x, y]; }
@@ -80,7 +80,7 @@
     t -= RISE;
     return REST * (1 - Math.exp(-6.5 * t) * Math.cos(14 * t));
   }
-  function knock(t) { t -= BARAT + RISE; return t < 0 ? 0 : 11 * Math.exp(-8 * t) * Math.sin(19 * t); }
+  function knock(t) { t -= BARAT + RISE; return t < 0 ? 0 : 45 * Math.exp(-4.5 * t) * Math.sin(13 * t); }
 
   function play() {
     var a = [], b = [], n = Math.round(ALL * 60), under = (sh - top) / k - FOOT + 10;
@@ -93,38 +93,36 @@
     started = performance.now();
   }
 
-  // A quiet wind (as the game's own: Ambience.cs), as loud as the game's sounds were left. Browsers keep a page silent till
-  // it's been clicked or a key pressed (a few let a page often played have sound at once): it starts then, if it's still up
-  var sound = null, air = null;
-  function wind() {
-    var loud = 1, AC = window.AudioContext || window.webkitAudioContext;
+  // The bar knocking off the logo: a small, soft bounce (as AirborneIntro.Bounce), as loud as the game's sounds were left.
+  // Browsers keep a page silent till it's been clicked or a key pressed: no bounce then, and never a late one
+  function bounce() {
+    var loud = 1, AC = window.AudioContext || window.webkitAudioContext, HIT = BARAT + RISE, ctx, set = false;
     try { var kept = localStorage.getItem("airborneSound"); if (kept !== null) loud = parseFloat(kept) || 0; } catch (e) {}
     if (!AC || loud <= 0) return;
-    try {
-      sound = new AC();
-      var n = sound.sampleRate * 6, buf = sound.createBuffer(1, n, sound.sampleRate), d = buf.getChannelData(0), a = 0, b = 0, c = 0, i;
-      var q = 1 - Math.exp(-2 * Math.PI * 340 / sound.sampleRate), l = 1 - Math.exp(-2 * Math.PI * 60 / sound.sampleRate), most = 0;
-      for (i = 0; i < n; i++) {
-        a += (Math.random() * 2 - 1 - a) * q; b += (a - b) * q; c += (b - c) * l;
-        d[i] = (b - c) * (0.6 + 0.4 * Math.sin(2 * Math.PI * i / n - Math.PI / 2));
-        most = Math.max(most, Math.abs(d[i]));
+    try { ctx = new AC(); } catch (e) { return; }
+    var wake = function () { ctx.resume(); };
+    var ready = function () {
+      var left = HIT - (performance.now() - started) / 1000 - (ctx.outputLatency || ctx.baseLatency || 0);
+      if (set || ctx.state != "running" || left < -0.05) return;
+      set = true;
+      var rate = ctx.sampleRate, n = Math.round(rate * 0.4), buf = ctx.createBuffer(1, n, rate), d = buf.getChannelData(0), ph = 0;
+      for (var i = 0; i < n; i++) {
+        var t = i / rate;
+        ph += 2 * Math.PI * (165 + 210 * Math.exp(-t / 0.035)) / rate;
+        d[i] = 0.75 * (Math.sin(ph) + 0.3 * Math.sin(2 * ph)) * Math.exp(-t / 0.065) * Math.min(t / 0.002, 1);
       }
-      var edge = sound.sampleRate / 4;
-      for (i = 0; i < n; i++) d[i] *= 0.9 / most * Math.min(1, i / edge, (n - 1 - i) / edge);
-      var src = sound.createBufferSource();
-      air = sound.createGain(); air.gain.value = 0;
-      src.buffer = buf; src.loop = true; src.connect(air); air.connect(sound.destination); src.start();
-      air.gain.linearRampToValueAtTime(0.022 * loud, sound.currentTime + 1.2);
-      if (sound.state != "running") ["pointerdown", "keydown"].forEach(function (e) { window.addEventListener(e, wake); });
-    } catch (e) { sound = null; }
-  }
-  function wake() { if (sound && !gone) sound.resume(); }
-  function hush() {
-    ["pointerdown", "keydown"].forEach(function (e) { window.removeEventListener(e, wake); });
-    if (!sound) return;
-    var s = sound; sound = null;
-    try { air.gain.cancelScheduledValues(0); air.gain.setTargetAtTime(0, s.currentTime, 0.4); } catch (e) {}
-    setTimeout(function () { s.close(); }, 2500);
+      var src = ctx.createBufferSource(), gain = ctx.createGain();
+      gain.gain.value = 0.16 * loud;
+      src.buffer = buf; src.connect(gain); gain.connect(ctx.destination);
+      src.start(ctx.currentTime + Math.max(0, left));
+    };
+    ctx.onstatechange = ready;
+    ready();
+    ["pointerdown", "keydown"].forEach(function (e) { window.addEventListener(e, wake); });
+    setTimeout(function () {
+      ["pointerdown", "keydown"].forEach(function (e) { window.removeEventListener(e, wake); });
+      ctx.onstatechange = null; ctx.close();
+    }, (HIT + 1.5) * 1000);
   }
 
   var shown = 0, changed = 0, gone = false;
@@ -139,14 +137,13 @@
     if (gone) return;
     gone = true;
     window.removeEventListener("resize", lay);
-    hush();
     if (cover.parentNode) cover.parentNode.removeChild(cover);
   }
 
   window.airborneLoader = {
     show: function (where) {
       where.appendChild(cover);
-      lay(); play(); wind();
+      lay(); play(); bounce();
       window.addEventListener("resize", lay);
     },
     progress: progress,
