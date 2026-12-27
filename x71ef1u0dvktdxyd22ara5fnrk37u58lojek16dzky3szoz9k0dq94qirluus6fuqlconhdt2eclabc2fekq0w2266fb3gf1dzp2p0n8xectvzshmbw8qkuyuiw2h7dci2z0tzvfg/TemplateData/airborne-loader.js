@@ -8,7 +8,7 @@
   var TOP = 246 + (EM - CAP) / 2, s = ST / 2, mid = CAP * 0.47;
   var PEAKS = "40,262 175,128 243.3,195.8 380,26 520.5,200.5 590,140 730,262 724,262 590,182 520.5,223.5 380,96 243.5,219.8 175,172 46,262";
   var BARW = 330, BARH = 13, REST = 46, FOOT = TOP + CAP;
-  var IN = 1.1, BARAT = 0.75, RISE = 0.45, SETTLE = 0.95, ALL = BARAT + RISE + SETTLE;
+  var IN = 0.7, BARAT = 0.45, RISE = 0.35, SETTLE = 0.75, ALL = BARAT + RISE + SETTLE;
 
   function letters() {
     function V(x, y) { return [x, y]; }
@@ -72,21 +72,21 @@
   }
 
   function smooth(u) { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); }
-  function sizeIn(t) { var u = 1 - Math.min(t / IN, 1); return 1 / (0.08 + 0.92 * (1 - u * u * u)); }
+  function sizeIn(t) { return Math.pow(9, 1 - smooth(t / IN)); }
   function barDown(t, from) {
     t -= BARAT;
     if (t < 0) return from;
     if (t < RISE) return from * (1 - t * t / (RISE * RISE));
     t -= RISE;
-    return REST * (1 - Math.exp(-5 * t) * Math.cos(11 * t));
+    return REST * (1 - Math.exp(-6.5 * t) * Math.cos(14 * t));
   }
-  function knock(t) { t -= BARAT + RISE; return t < 0 ? 0 : 11 * Math.exp(-6 * t) * Math.sin(15 * t); }
+  function knock(t) { t -= BARAT + RISE; return t < 0 ? 0 : 11 * Math.exp(-8 * t) * Math.sin(19 * t); }
 
   function play() {
     var a = [], b = [], n = Math.round(ALL * 60), under = (sh - top) / k - FOOT + 10;
     for (var i = 0; i <= n; i++) {
       var t = ALL * i / n, z = i == n ? 1 : sizeIn(t), up = -(z - 1) * sh * 0.04 - (i == n ? 0 : knock(t)) * k;
-      a.push({ transform: "translateY(" + up + "px) scale(" + z + ")", opacity: smooth(t / 0.35) });
+      a.push({ transform: "translateY(" + up + "px) scale(" + z + ")", opacity: smooth(t / 0.2) });
       b.push({ transform: "translateY(" + (i == n ? 0 : (barDown(t, under) - REST) * k) + "px)" });
     }
     if (mark.animate) moves = [mark.animate(a, { duration: ALL * 1000 }), bar.animate(b, { duration: ALL * 1000 })];
