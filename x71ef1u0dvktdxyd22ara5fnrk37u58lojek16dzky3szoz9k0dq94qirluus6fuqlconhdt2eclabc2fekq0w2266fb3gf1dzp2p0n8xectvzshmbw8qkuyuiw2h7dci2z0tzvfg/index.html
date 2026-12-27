@@ -8,7 +8,7 @@
     <title>Airborne</title>
     <meta name="description" content="Airborne - a freestyle skiing game: moguls, aerials, rails and alpine racing. Play free in your browser.">
     <link rel="shortcut icon" href="TemplateData/favicon.ico">
-    <link rel="stylesheet" href="TemplateData/style.css?v=1798412525">
+    <link rel="stylesheet" href="TemplateData/style.css?v=1798412773">
   </head>
   <body>
     <div id="unity-container" class="unity-desktop">
@@ -20,7 +20,7 @@
         <div id="unity-build-title">Airborne</div>
       </div>
     </div>
-    <script src="TemplateData/airborne-loader.js?v=1798412525"></script>
+    <script src="TemplateData/airborne-loader.js?v=1798412773"></script>
     <script>
       var canvas = document.querySelector("#unity-canvas");
 
@@ -49,7 +49,7 @@
         updateBannerVisibility();
       }
 
-      var buildVersion = "1798412525"; // set on every publish so browsers never mix files from two builds
+      var buildVersion = "1798412773"; // set on every publish so browsers never mix files from two builds
       var buildUrl = "Build";
       var loaderUrl = buildUrl + "/out.loader.js?v=" + buildVersion;
       var config = {
@@ -106,6 +106,7 @@
         document.querySelector("#unity-fullscreen-button").title = "Fullscreen";
       }
 
+      function startGame() {
       // The logo and the loading bar, till the game takes them over (TemplateData/airborne-loader.js)
       airborneLoader.show(document.querySelector("#unity-container"));
 
@@ -127,6 +128,36 @@
             };
 
       document.body.appendChild(script);
+      }
+
+      // A browser can keep this page for some minutes after a newer one's published, and it would then start the game from a mix
+      // of old and new files, and crash. So first: which version's live (version.txt, never kept)? If this page is another one,
+      // fetch it afresh and load it again - once for each version. Still the old one after that (or no way to tell): on with
+      // it, but with every one of the game's files asked for as the live version's.
+      (async () => {
+        var live = "";
+        try {
+          var stop = new AbortController(), timer = setTimeout(() => stop.abort(), 2500);
+          var answer = await fetch("version.txt?t=" + Date.now(), { cache: "no-store", signal: stop.signal });
+          if (answer.ok) live = (await answer.text()).trim();
+          clearTimeout(timer);
+        } catch (e) {}
+        if (/^\d+$/.test(live) && live != buildVersion) {
+          var again = false;
+          try {
+            again = sessionStorage.getItem("airborneFresh") != live;
+            sessionStorage.setItem("airborneFresh", live);
+          } catch (e) { again = false; }
+          if (again) {
+            try { await fetch(location.href, { cache: "reload" }); } catch (e) {}
+            location.reload();
+            return;
+          }
+          loaderUrl = loaderUrl.replace(buildVersion, live);
+          ["dataUrl", "frameworkUrl", "codeUrl"].forEach((u) => { config[u] = config[u].replace(buildVersion, live); });
+        }
+        startGame();
+      })();
 
       // Fullscreen: Esc goes to the game (closing its menus, as everywhere in it) instead of leaving fullscreen -
       // hold Esc to leave it (the browser's own hold). The Keyboard Lock API: Chrome and Edge; in other browsers Esc
